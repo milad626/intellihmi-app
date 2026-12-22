@@ -3,36 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>IntelliHMI Launcher</title>
+  <title>IntelliHMI</title>
   <style>
     body{margin:0;padding:18px;font-family:system-ui;background:#050b14;color:#f1f6ff}
     .card{max-width:520px;margin:16px auto;background:#0e1b2e;border:1px solid #243b5a;border-radius:16px;padding:18px}
-    h3,h4{margin:0 0 10px}
+    h3{margin:0 0 10px}
     label{display:block;font-size:13px;color:#9bb3d1;margin-top:10px}
     input,select{width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2c4a70;background:#07101d;color:#fff;direction:ltr}
     .row{display:flex;gap:8px;margin-top:12px}
     button{flex:1;padding:10px;border:0;border-radius:10px;font-weight:700;cursor:pointer;color:#fff;background:#2563eb}
-    button.sec{background:#1e334f}
     button.ok{background:#16a34a;flex:0 0 auto;padding:8px 14px}
     button.del{background:#dc2626;flex:0 0 auto;padding:8px 12px}
+    .status{display:inline-block;margin-top:10px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#3f1d24;color:#fca5a5}
+    .status.on{background:#14532d;color:#86efac}
     .folder{margin-top:14px;padding:12px;border:1px solid #243b5a;border-radius:12px;background:#081220}
     .cmd-item{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px;border-radius:10px;background:#0e1b2e}
     .cmd-meta{font-size:12px;color:#9bb3d1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis}
-    .log{margin-top:12px;padding:10px;border-radius:10px;background:#040811;color:#86efac;font-size:12px;direction:ltr;text-align:left;max-height:150px;overflow:auto;white-space:pre-wrap}
+    .log{margin-top:12px;padding:10px;border-radius:10px;background:#040811;color:#86efac;font-size:12px;direction:ltr;text-align:left;max-height:170px;overflow:auto;white-space:pre-wrap}
   </style>
 </head>
 <body>
   <div class="card">
-    <h3>تنظیمات اتصال IntelliHMI</h3>
-    <label>آدرس پنل (HTTP)</label>
+    <h3>اتصال به ESP32</h3>
+    <label>آدرس ESP32</label>
     <input id="baseUrl" value="http://192.168.4.1">
     <label>پورت WebSocket</label>
     <input id="wsPort" value="81">
     <div class="row">
-      <button onclick="openPanel()">ورود به پنل</button>
-      <button class="sec" onclick="resetDef()">پیش‌فرض</button>
-      <button class="sec" onclick="connectWS()">اتصال WS</button>
+      <button onclick="connectWS()">اتصال</button>
+      <button class="del" onclick="disconnectWS()">قطع</button>
     </div>
+    <div id="wsStatus" class="status">Offline</div>
   </div>
 
   <div class="card">
@@ -53,12 +54,16 @@
     </div>
 
     <div id="foldersContainer"></div>
+    <div class="row">
+      <button class="del" onclick="clearLog()">پاک کردن لاگ</button>
+    </div>
     <div id="logBox" class="log">WS: disconnected</div>
   </div>
 
   <script>
     const baseEl = document.getElementById('baseUrl');
     const portEl = document.getElementById('wsPort');
+    const statusEl = document.getElementById('wsStatus');
     const STORAGE_KEY = 'intellihmi_folders_v1';
     let ws = null;
 
@@ -77,6 +82,11 @@
       }
     ];
 
+    function setStatus(online, text){
+      statusEl.textContent = text;
+      statusEl.className = online ? 'status on' : 'status';
+    }
+
     function saveFolders(){
       localStorage.setItem(STORAGE_KEY, JSON.stringify(folders));
       render();
@@ -88,36 +98,47 @@
       el.scrollTop = el.scrollHeight;
     }
 
-    function openPanel(){
-      const url = baseEl.value.trim().replace(/\/+$/, '');
-      const port = portEl.value.trim() || '81';
-      localStorage.setItem('hmi_url', url);
-      localStorage.setItem('hmi_ws', port);
-      location.href = url;
-    }
-
-    function resetDef(){
-      baseEl.value = 'http://192.168.4.1';
-      portEl.value = '81';
-      localStorage.setItem('hmi_url', baseEl.value);
-      localStorage.setItem('hmi_ws', portEl.value);
+    function clearLog(){
+      document.getElementById('logBox').textContent = '';
     }
 
     function connectWS(){
-      const url = baseEl.value.trim().replace(/^https?:/, 'ws:').replace(/\/+$/, '');
+      const rawUrl = baseEl.value.trim().replace(/\/+$/, '') || 'http://192.168.4.1';
       const port = portEl.value.trim() || '81';
-      const hostOnly = url.replace(/^ws:\/\//, '').split(':')[0];
+      localStorage.setItem('hmi_url', rawUrl);
+      localStorage.setItem('hmi_ws', port);
+
+      const hostOnly = rawUrl.replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
       const wsUrl = `ws://${hostOnly}:${port}`;
       try {
         if (ws) ws.close();
+        setStatus(false, 'Connecting...');
         ws = new WebSocket(wsUrl);
-        ws.onopen = () => logMsg('WS connected: ' + wsUrl);
+        ws.onopen = () => {
+          setStatus(true, 'Online');
+          logMsg('WS connected: ' + wsUrl);
+        };
         ws.onmessage = (e) => logMsg('RX: ' + e.data);
-        ws.onclose = () => logMsg('WS closed');
-        ws.onerror = () => logMsg('WS error');
+        ws.onclose = () => {
+          setStatus(false, 'Offline');
+          logMsg('WS closed');
+        };
+        ws.onerror = () => {
+          setStatus(false, 'Error');
+          logMsg('WS error');
+        };
       } catch (e) {
+        setStatus(false, 'Error');
         logMsg('WS init failed: ' + e.message);
       }
+    }
+
+    function disconnectWS(){
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+      setStatus(false, 'Offline');
     }
 
     function sendCmd(payload){
@@ -125,11 +146,11 @@
         ws.send(payload);
         logMsg('TX (WS): ' + payload);
       } else {
-        const url = baseEl.value.trim().replace(/\/+$/, '');
+        const url = (baseEl.value.trim().replace(/\/+$/, '')) || 'http://192.168.4.1';
         fetch(`${url}/cmd`, { method:'POST', body: payload })
           .then(r => r.text())
           .then(t => logMsg('TX (HTTP): ' + payload + ' -> ' + t))
-          .catch(() => logMsg('Not connected. Tap "اتصال WS" first.'));
+          .catch(() => logMsg('Not connected. Tap "اتصال" first.'));
       }
     }
 
