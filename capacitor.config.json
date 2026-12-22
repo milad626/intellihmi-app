@@ -1,8 +1,9 @@
 {
-  "appId": "com.intellihmi.pro",
-  "appName": "IntelliHMI Pro",
+  "appId": "com.intellihmi.app",
+  "appName": "IntelliHMI",
   "webDir": "www",
   "server": {
+    "androidScheme": "http",
     "cleartext": true
   }
 }
