@@ -36,7 +36,9 @@ jobs:
       - name: Install dependencies & add Android
         run: |
           npm install
-          npx cap add android --no-interactive
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Enable cleartext traffic in AndroidManifest
