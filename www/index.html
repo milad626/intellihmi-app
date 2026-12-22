@@ -6,12 +6,19 @@
   <title>IntelliHMI Launcher</title>
   <style>
     body{margin:0;padding:18px;font-family:system-ui;background:#050b14;color:#f1f6ff}
-    .card{max-width:460px;margin:24px auto;background:#0e1b2e;border:1px solid #243b5a;border-radius:16px;padding:18px}
-    label{display:block;font-size:13px;color:#9bb3d1;margin-top:12px}
-    input{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:1px solid #2c4a70;background:#07101d;color:#fff;direction:ltr}
-    .row{display:flex;gap:8px;margin-top:16px}
-    button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:700;cursor:pointer;color:#fff;background:#2563eb}
-    .sec{background:#1e334f}
+    .card{max-width:520px;margin:16px auto;background:#0e1b2e;border:1px solid #243b5a;border-radius:16px;padding:18px}
+    h3,h4{margin:0 0 10px}
+    label{display:block;font-size:13px;color:#9bb3d1;margin-top:10px}
+    input,select{width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2c4a70;background:#07101d;color:#fff;direction:ltr}
+    .row{display:flex;gap:8px;margin-top:12px}
+    button{flex:1;padding:10px;border:0;border-radius:10px;font-weight:700;cursor:pointer;color:#fff;background:#2563eb}
+    button.sec{background:#1e334f}
+    button.ok{background:#16a34a;flex:0 0 auto;padding:8px 14px}
+    button.del{background:#dc2626;flex:0 0 auto;padding:8px 12px}
+    .folder{margin-top:14px;padding:12px;border:1px solid #243b5a;border-radius:12px;background:#081220}
+    .cmd-item{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px;border-radius:10px;background:#0e1b2e}
+    .cmd-meta{font-size:12px;color:#9bb3d1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis}
+    .log{margin-top:12px;padding:10px;border-radius:10px;background:#040811;color:#86efac;font-size:12px;direction:ltr;text-align:left;max-height:150px;overflow:auto;white-space:pre-wrap}
   </style>
 </head>
 <body>
@@ -24,24 +31,171 @@
     <div class="row">
       <button onclick="openPanel()">ورود به پنل</button>
       <button class="sec" onclick="resetDef()">پیش‌فرض</button>
+      <button class="sec" onclick="connectWS()">اتصال WS</button>
     </div>
   </div>
+
+  <div class="card">
+    <h3>پوشه‌ها و دستورات</h3>
+
+    <label>نام پوشه جدید</label>
+    <div class="row" style="margin-top:6px">
+      <input id="folderName" placeholder="مثلاً: تست GPIO" style="margin-top:0;direction:rtl">
+      <button class="ok" onclick="addFolder()">+ پوشه</button>
+    </div>
+
+    <label>افزودن دستور به پوشه</label>
+    <select id="folderSelect"></select>
+    <input id="cmdTitle" placeholder="عنوان دستور (مثلاً: روشن کردن پین 2)" style="direction:rtl">
+    <input id="cmdPayload" placeholder="دستور یا JSON (مثلاً: pin:2:1)">
+    <div class="row">
+      <button onclick="addCommand()">ذخیره دستور</button>
+    </div>
+
+    <div id="foldersContainer"></div>
+    <div id="logBox" class="log">WS: disconnected</div>
+  </div>
+
   <script>
     const baseEl = document.getElementById('baseUrl');
     const portEl = document.getElementById('wsPort');
+    const STORAGE_KEY = 'intellihmi_folders_v1';
+    let ws = null;
+
     baseEl.value = localStorage.getItem('hmi_url') || 'http://192.168.4.1';
     portEl.value = localStorage.getItem('hmi_ws') || '81';
+
+    let folders = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
+      {
+        id: 'f_default',
+        name: 'دستورات پایه',
+        commands: [
+          { id: 'c1', title: 'وضعیت', payload: 'status' },
+          { id: 'c2', title: 'GPIO 2 HIGH', payload: 'pin:2:1' },
+          { id: 'c3', title: 'PWM 50%', payload: 'pwm:2:128' }
+        ]
+      }
+    ];
+
+    function saveFolders(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(folders));
+      render();
+    }
+
+    function logMsg(msg){
+      const el = document.getElementById('logBox');
+      el.textContent += '\n' + msg;
+      el.scrollTop = el.scrollHeight;
+    }
+
     function openPanel(){
       const url = baseEl.value.trim().replace(/\/+$/, '');
       const port = portEl.value.trim() || '81';
       localStorage.setItem('hmi_url', url);
       localStorage.setItem('hmi_ws', port);
-      location.href = url + '/?ws=' + encodeURIComponent(port) + '&t=' + Date.now();
+      location.href = url;
     }
+
     function resetDef(){
       baseEl.value = 'http://192.168.4.1';
       portEl.value = '81';
+      localStorage.setItem('hmi_url', baseEl.value);
+      localStorage.setItem('hmi_ws', portEl.value);
     }
+
+    function connectWS(){
+      const url = baseEl.value.trim().replace(/^https?:/, 'ws:').replace(/\/+$/, '');
+      const port = portEl.value.trim() || '81';
+      const hostOnly = url.replace(/^ws:\/\//, '').split(':')[0];
+      const wsUrl = `ws://${hostOnly}:${port}`;
+      try {
+        if (ws) ws.close();
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => logMsg('WS connected: ' + wsUrl);
+        ws.onmessage = (e) => logMsg('RX: ' + e.data);
+        ws.onclose = () => logMsg('WS closed');
+        ws.onerror = () => logMsg('WS error');
+      } catch (e) {
+        logMsg('WS init failed: ' + e.message);
+      }
+    }
+
+    function sendCmd(payload){
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+        logMsg('TX (WS): ' + payload);
+      } else {
+        const url = baseEl.value.trim().replace(/\/+$/, '');
+        fetch(`${url}/cmd`, { method:'POST', body: payload })
+          .then(r => r.text())
+          .then(t => logMsg('TX (HTTP): ' + payload + ' -> ' + t))
+          .catch(() => logMsg('Not connected. Tap "اتصال WS" first.'));
+      }
+    }
+
+    function addFolder(){
+      const input = document.getElementById('folderName');
+      const name = input.value.trim();
+      if (!name) return;
+      folders.push({ id: 'f_' + Date.now(), name, commands: [] });
+      input.value = '';
+      saveFolders();
+    }
+
+    function deleteFolder(id){
+      folders = folders.filter(f => f.id !== id);
+      saveFolders();
+    }
+
+    function addCommand(){
+      const folderId = document.getElementById('folderSelect').value;
+      const title = document.getElementById('cmdTitle').value.trim();
+      const payload = document.getElementById('cmdPayload').value.trim();
+      const folder = folders.find(f => f.id === folderId);
+      if (!folder || !payload) return;
+      folder.commands.push({ id: 'c_' + Date.now(), title: title || payload, payload });
+      document.getElementById('cmdTitle').value = '';
+      document.getElementById('cmdPayload').value = '';
+      saveFolders();
+    }
+
+    function deleteCommand(folderId, cmdId){
+      const folder = folders.find(f => f.id === folderId);
+      if (!folder) return;
+      folder.commands = folder.commands.filter(c => c.id !== cmdId);
+      saveFolders();
+    }
+
+    function render(){
+      const sel = document.getElementById('folderSelect');
+      const prev = sel.value;
+      sel.innerHTML = folders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      if (prev && folders.some(f => f.id === prev)) sel.value = prev;
+
+      const cont = document.getElementById('foldersContainer');
+      cont.innerHTML = folders.map(f => `
+        <div class="folder">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <strong>${f.name}</strong>
+            <button class="del" onclick="deleteFolder('${f.id}')">حذف پوشه</button>
+          </div>
+          ${f.commands.map(c => `
+            <div class="cmd-item">
+              <div style="min-width:0">
+                <div><strong>${c.title}</strong></div>
+                <div class="cmd-meta">${c.payload}</div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button class="ok" onclick="sendCmd(${JSON.stringify(c.payload)})">اجرا</button>
+                <button class="del" onclick="deleteCommand('${f.id}','${c.id}')">×</button>
+              </div>
+            </div>
+          `).join('') || '<div style="font-size:12px;color:#9bb3d1;margin-top:8px">دستوری ثبت نشده است.</div>'}
+        </div>
+      `).join('');
+    }
+
+    render();
   </script>
 </body>
 </html>
