@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>IntelliHMI Launcher</title>
+  <style>
+    body{margin:0;padding:18px;font-family:system-ui;background:#050b14;color:#f1f6ff}
+    .card{max-width:460px;margin:24px auto;background:#0e1b2e;border:1px solid #243b5a;border-radius:16px;padding:18px}
+    label{display:block;font-size:13px;color:#9bb3d1;margin-top:12px}
+    input{width:100%;margin-top:6px;padding:11px;border-radius:10px;border:1px solid #2c4a70;background:#07101d;color:#fff;direction:ltr}
+    .row{display:flex;gap:8px;margin-top:16px}
+    button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:700;cursor:pointer;color:#fff;background:#2563eb}
+    .sec{background:#1e334f}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h3>تنظیمات اتصال IntelliHMI</h3>
+    <label>آدرس پنل (HTTP)</label>
+    <input id="baseUrl" value="http://192.168.4.1">
+    <label>پورت WebSocket</label>
+    <input id="wsPort" value="81">
+    <div class="row">
+      <button onclick="openPanel()">ورود به پنل</button>
+      <button class="sec" onclick="resetDef()">پیش‌فرض</button>
+    </div>
+  </div>
+  <script>
+    const baseEl = document.getElementById('baseUrl');
+    const portEl = document.getElementById('wsPort');
+    baseEl.value = localStorage.getItem('hmi_url') || 'http://192.168.4.1';
+    portEl.value = localStorage.getItem('hmi_ws') || '81';
+    function openPanel(){
+      const url = baseEl.value.trim().replace(/\/+$/, '');
+      const port = portEl.value.trim() || '81';
+      localStorage.setItem('hmi_url', url);
+      localStorage.setItem('hmi_ws', port);
+      location.href = url + '/?ws=' + encodeURIComponent(port) + '&t=' + Date.now();
+    }
+    function resetDef(){
+      baseEl.value = 'http://192.168.4.1';
+      portEl.value = '81';
+    }
+  </script>
+</body>
+</html>
