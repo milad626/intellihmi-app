@@ -1,0 +1,8 @@
+{
+  "appId": "com.intellihmi.pro",
+  "appName": "IntelliHMI Pro",
+  "webDir": "www",
+  "server": {
+    "cleartext": true
+  }
+}
