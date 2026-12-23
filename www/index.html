@@ -23,7 +23,7 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 104px;
+      padding-bottom: 108px;
     }
 
     /* هدر کپسولی بالا */
@@ -115,6 +115,17 @@
       font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; text-align: left;
       white-space: pre-wrap;
     }
+
+    /* سرعت و دکمه ثابت */
+    .speed-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    .speed-btn.active { outline: 2px solid #38bdf8; background: #1d4ed8; }
+    .hold-btn.locked { background: #15803d; outline: 2px solid #86efac; }
+    .job-box {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px; margin-top: 8px;
+    }
+
+    /* پد لمسی */
     .pad-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0; }
     .pad-grid { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; touch-action: none; }
     .pad-btn { height: 72px; font-size: 20px; border-radius: 18px; user-select: none; touch-action: none; }
@@ -175,7 +186,7 @@
   </div>
 
   <main>
-    <!-- 1. پوشه‌ها -->
+    <!-- 1. پوشه‌ها و CNC -->
     <section id="page-folders" class="page active">
       <div class="card">
         <h3 data-i18n="foldersHeading">پوشه‌ها و دستورات</h3>
@@ -187,6 +198,27 @@
           <select id="folderSelect" style="flex:1;"></select>
           <button id="delFolderBtn" class="danger" type="button" data-i18n="delFolder">حذف پوشه</button>
         </div>
+      </div>
+
+      <div class="card">
+        <h4 data-i18n="cncHeading">کنترل پروژه / CNC از حافظه گوشی</h4>
+        <div class="row">
+          <label class="ghost" style="padding:10px 12px;border-radius:12px;cursor:pointer;font-size:13px;">
+            <span data-i18n="pickFile">انتخاب فایل پروژه (JSON / NC / GCODE)</span>
+            <input id="cncFileInput" type="file" accept=".json,.nc,.gcode,.txt" hidden />
+          </label>
+          <label class="ghost" style="padding:10px 12px;border-radius:12px;cursor:pointer;font-size:13px;">
+            <span data-i18n="pickFolder">انتخاب پوشه</span>
+            <input id="cncDirInput" type="file" webkitdirectory directory multiple hidden />
+          </label>
+        </div>
+        <select id="cncJobSelect" style="margin-top:8px;"></select>
+        <div class="row" style="margin-top:8px;">
+          <button id="cncStartBtn" class="ok" type="button" data-i18n="cncStart">Start / اجرا</button>
+          <button id="cncPauseBtn" class="ghost" type="button" data-i18n="cncPause">Pause</button>
+          <button id="cncStopBtn" class="danger" type="button" data-i18n="cncStop">Stop</button>
+        </div>
+        <div id="cncProgress" class="job-box" style="font-size:12px;color:var(--muted);" data-i18n="cncIdle">پروژه‌ای انتخاب نشده است.</div>
       </div>
 
       <div class="card">
@@ -223,7 +255,19 @@
       </div>
 
       <div class="card">
-        <h4 data-i18n="touchHeading">کنترل لمسی و جهت‌دهی</h4>
+        <h4 data-i18n="touchHeading">کنترل لمسی، سرعت و جهت‌دهی</h4>
+
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <button id="holdModeBtn" class="ghost hold-btn" type="button">دکمه ثابت: خاموش</button>
+          <span id="activeSpeedLabel" style="font-size:12px;color:var(--muted);">سرعت: 50%</span>
+        </div>
+
+        <div class="speed-bar">
+          <button class="speed-btn ghost" type="button" data-speed="25">25%</button>
+          <button class="speed-btn active" type="button" data-speed="50">50%</button>
+          <button class="speed-btn" type="button" data-speed="100">100%</button>
+        </div>
+
         <div class="pad-wrap">
           <div class="pad-grid">
             <div></div>
@@ -299,12 +343,18 @@
         connect: "اتصال", disconnect: "قطع",
         foldersHeading: "پوشه‌ها و دستورات", newFolderPh: "نام پوشه جدید (مثلاً: تست GPIO)",
         addFolder: "+ پوشه", delFolder: "حذف پوشه",
+        cncHeading: "کنترل پروژه / CNC از حافظه گوشی",
+        pickFile: "انتخاب فایل پروژه (JSON / NC / GCODE)", pickFolder: "انتخاب پوشه",
+        cncStart: "Start / اجرا", cncPause: "Pause", cncStop: "Stop",
+        cncIdle: "پروژه‌ای انتخاب نشده است.", cncEmpty: "فایلی بارگذاری نشده",
         addCmdHeading: "افزودن دستور", cmdTitlePh: "عنوان (مثلاً: روشن کردن LED)",
         cmdPayloadPh: "دستور یا JSON (مثلاً: pin:2:1)", saveCmd: "ذخیره دستور",
         cmdsLabel: "دستورات", emptyCmds: "موردی پیدا نشد.", run: "اجرا",
         exportJson: "خروجی JSON", importJson: "ورود JSON",
         mState: "وضعیت", mTemp: "دما", mRam: "RAM آزاد",
-        touchHeading: "کنترل لمسی و جهت‌دهی", touchZone: "انگشت را اینجا بکش (بالا/پایین/چپ/راست)",
+        touchHeading: "کنترل لمسی، سرعت و جهت‌دهی",
+        holdOff: "دکمه ثابت: خاموش", holdOn: "دکمه ثابت: روشن (در حال اجرا)",
+        speedLabel: "سرعت", touchZone: "انگشت را اینجا بکش (بالا/پایین/چپ/راست)",
         liveLog: "لاگ زنده", clearLog: "پاک کردن لاگ",
         editorHeading: "ویرایش کد / اسکریپت فرمان", saveLocal: "ذخیره در گوشی", runScript: "اجرای خط‌به‌خط روی ESP32",
         pinsHeading: "کنترل پایه‌های ESP32", pinsNote: "پایه‌های 34–39 فقط ورودی‌اند؛ پایه‌های 6–11 را دست نزن.",
@@ -315,12 +365,18 @@
         connect: "Connect", disconnect: "Disconnect",
         foldersHeading: "Folders & Commands", newFolderPh: "New folder name (e.g. GPIO Test)",
         addFolder: "+ Folder", delFolder: "Delete",
+        cncHeading: "CNC / Project Runner (Device Storage)",
+        pickFile: "Pick Project File (JSON / NC / GCODE)", pickFolder: "Pick Folder",
+        cncStart: "Start", cncPause: "Pause", cncStop: "Stop",
+        cncIdle: "No project selected.", cncEmpty: "No files loaded",
         addCmdHeading: "Add Command", cmdTitlePh: "Title (e.g. Turn ON LED)",
         cmdPayloadPh: "Command or JSON (e.g. pin:2:1)", saveCmd: "Save Command",
         cmdsLabel: "Commands", emptyCmds: "No matching items.", run: "Run",
         exportJson: "Export JSON", importJson: "Import JSON",
         mState: "State", mTemp: "Temp", mRam: "Free RAM",
-        touchHeading: "Touch Control & Direction", touchZone: "Drag here (Up / Down / Left / Right)",
+        touchHeading: "Touch Control, Speed & Direction",
+        holdOff: "Hold Button: OFF", holdOn: "Hold Button: ON (Running)",
+        speedLabel: "Speed", touchZone: "Drag here (Up / Down / Left / Right)",
         liveLog: "Live Log", clearLog: "Clear Log",
         editorHeading: "Code / Script Editor", saveLocal: "Save Locally", runScript: "Run Line by Line",
         pinsHeading: "ESP32 GPIO Control", pinsNote: "Pins 34–39 are input-only; avoid pins 6–11.",
@@ -329,6 +385,7 @@
     };
 
     const STORAGE_KEY = "esp32_hmi_state_v2";
+    const CNC_KEY = "esp32_cnc_jobs_v1";
     const defaultState = {
       ip: "192.168.4.1",
       lang: "fa",
@@ -345,12 +402,26 @@
 
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || defaultState;
     if (!state.lang) state.lang = "fa";
+    let cncJobs = JSON.parse(localStorage.getItem(CNC_KEY) || "{}");
     let ws = null;
     let searchQuery = "";
+    let holdActive = false;
+    let currentSpeed = 50;
+    let cncTimer = null;
+    let cncPaused = false;
+    let cncLines = [];
+    let cncIndex = 0;
+    let lastTouchSend = 0;
 
     const $ = (id) => document.getElementById(id);
     const t = (key) => (I18N[state.lang] || I18N.fa)[key] || key;
     const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    function updateHoldAndSpeedLabels() {
+      $("holdModeBtn").classList.toggle("locked", holdActive);
+      $("holdModeBtn").textContent = holdActive ? t("holdOn") : t("holdOff");
+      $("activeSpeedLabel").textContent = `${t("speedLabel")}: ${currentSpeed}%`;
+    }
 
     function applyLang() {
       const dict = I18N[state.lang] || I18N.fa;
@@ -360,9 +431,11 @@
       $("globalSearch").placeholder = dict.searchPh;
       document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = dict[el.dataset.i18n]; });
       document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = dict[el.dataset.i18nPh]; });
+      updateHoldAndSpeedLabels();
       setOnline(ws && ws.readyState === WebSocket.OPEN);
       renderFolders();
       renderPins();
+      renderCncJobs();
     }
 
     function logLine(msg) {
@@ -458,6 +531,65 @@
       `).join("") || `<small style='color:var(--muted)'>${t("emptyCmds")}</small>`;
     }
 
+    // CNC / پروژه از حافظه گوشی
+    function renderCncJobs() {
+      const names = Object.keys(cncJobs);
+      $("cncJobSelect").innerHTML = names.length
+        ? names.map(n => `<option value="${n}">${n}</option>`).join("")
+        : `<option value="">${t("cncEmpty")}</option>`;
+    }
+
+    async function ingestFiles(fileList) {
+      for (const f of fileList) {
+        const text = await f.text();
+        cncJobs[f.name] = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      }
+      localStorage.setItem(CNC_KEY, JSON.stringify(cncJobs));
+      renderCncJobs();
+      $("cncProgress").textContent = `${fileList.length} فایل/مورد اضافه شد.`;
+    }
+
+    function stopCncRunner(isPause = false) {
+      clearTimeout(cncTimer);
+      cncTimer = null;
+      cncPaused = isPause;
+      sendCmd(isPause ? "cnc:pause" : "cnc:stop");
+    }
+
+    function stepCnc() {
+      if (cncPaused || cncIndex >= cncLines.length) {
+        if (cncIndex >= cncLines.length && cncLines.length) {
+          $("cncProgress").textContent = "اجرای پروژه تمام شد.";
+        }
+        return;
+      }
+      const line = cncLines[cncIndex++];
+      sendCmd(line);
+      $("cncProgress").textContent = `در حال اجرا: ${cncIndex} / ${cncLines.length} (${line})`;
+      const delay = currentSpeed === 100 ? 70 : currentSpeed === 50 ? 150 : 280;
+      cncTimer = setTimeout(stepCnc, delay);
+    }
+
+    // سرعت و دکمه ثابت
+    function setSpeed(pct) {
+      currentSpeed = pct;
+      document.querySelectorAll(".speed-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.speed) === pct));
+      updateHoldAndSpeedLabels();
+      const pwm = Math.round((pct / 100) * 255);
+      sendCmd(`speed:${pct}`);
+      sendCmd(`pwm_all:${pwm}`);
+    }
+
+    document.querySelectorAll(".speed-btn").forEach(btn => {
+      btn.addEventListener("click", () => setSpeed(Number(btn.dataset.speed)));
+    });
+
+    $("holdModeBtn").addEventListener("click", () => {
+      holdActive = !holdActive;
+      updateHoldAndSpeedLabels();
+      sendCmd(holdActive ? "hold:1" : "hold:0");
+    });
+
     // ناوبری پایین
     document.querySelectorAll(".nav-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -472,7 +604,9 @@
     document.querySelectorAll(".pad-btn").forEach(btn => {
       const dir = btn.dataset.dir;
       btn.addEventListener("pointerdown", () => sendCmd(`dir:${dir}`));
-      if (dir !== "STOP") btn.addEventListener("pointerup", () => sendCmd("dir:STOP"));
+      if (dir !== "STOP") {
+        btn.addEventListener("pointerup", () => { if (!holdActive) sendCmd("dir:STOP"); });
+      }
     });
 
     let startPt = null;
@@ -481,11 +615,14 @@
       if (!startPt) return;
       const dx = e.clientX - startPt.x, dy = e.clientY - startPt.y;
       if (Math.hypot(dx, dy) < 28) return;
+      const now = Date.now();
+      if (now - lastTouchSend < 90) return;
+      lastTouchSend = now;
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "RIGHT" : "LEFT") : (dy > 0 ? "DOWN" : "UP");
       sendCmd(`dir:${dir}`);
       startPt = { x: e.clientX, y: e.clientY };
     });
-    $("touchZone").addEventListener("pointerup", () => { startPt = null; sendCmd("dir:STOP"); });
+    $("touchZone").addEventListener("pointerup", () => { startPt = null; if (!holdActive) sendCmd("dir:STOP"); });
 
     // رویدادهای هدر کپسولی بالا
     $("globalSearch").addEventListener("input", (e) => {
@@ -501,6 +638,33 @@
     $("ipPopoverBtn").addEventListener("click", () => {
       $("connPopover").classList.toggle("open");
     });
+
+    // رویدادهای CNC
+    $("cncFileInput").addEventListener("change", e => {
+      if (e.target.files?.length) ingestFiles(e.target.files);
+      e.target.value = "";
+    });
+    $("cncDirInput").addEventListener("change", e => {
+      if (e.target.files?.length) ingestFiles(e.target.files);
+      e.target.value = "";
+    });
+    $("cncStartBtn").addEventListener("click", () => {
+      const name = $("cncJobSelect").value;
+      if (!name || !cncJobs[name]?.length) return;
+      if (cncPaused && cncLines.length) {
+        cncPaused = false;
+        sendCmd("cnc:resume");
+        stepCnc();
+        return;
+      }
+      cncLines = cncJobs[name];
+      cncIndex = 0;
+      cncPaused = false;
+      sendCmd(`cnc:start:${name}`);
+      stepCnc();
+    });
+    $("cncPauseBtn").addEventListener("click", () => stopCncRunner(true));
+    $("cncStopBtn").addEventListener("click", () => { cncIndex = 0; cncLines = []; stopCncRunner(false); });
 
     // سایر رویدادها
     $("ipInput").value = state.ip;
