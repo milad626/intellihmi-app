@@ -1,222 +1,560 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>IntelliHMI</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>ESP32 HMI</title>
   <style>
-    body{margin:0;padding:18px;font-family:system-ui;background:#050b14;color:#f1f6ff}
-    .card{max-width:520px;margin:16px auto;background:#0e1b2e;border:1px solid #243b5a;border-radius:16px;padding:18px}
-    h3{margin:0 0 10px}
-    label{display:block;font-size:13px;color:#9bb3d1;margin-top:10px}
-    input,select{width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border-radius:10px;border:1px solid #2c4a70;background:#07101d;color:#fff;direction:ltr}
-    .row{display:flex;gap:8px;margin-top:12px}
-    button{flex:1;padding:10px;border:0;border-radius:10px;font-weight:700;cursor:pointer;color:#fff;background:#2563eb}
-    button.ok{background:#16a34a;flex:0 0 auto;padding:8px 14px}
-    button.del{background:#dc2626;flex:0 0 auto;padding:8px 12px}
-    .status{display:inline-block;margin-top:10px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#3f1d24;color:#fca5a5}
-    .status.on{background:#14532d;color:#86efac}
-    .folder{margin-top:14px;padding:12px;border:1px solid #243b5a;border-radius:12px;background:#081220}
-    .cmd-item{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding:8px;border-radius:10px;background:#0e1b2e}
-    .cmd-meta{font-size:12px;color:#9bb3d1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis}
-    .log{margin-top:12px;padding:10px;border-radius:10px;background:#040811;color:#86efac;font-size:12px;direction:ltr;text-align:left;max-height:170px;overflow:auto;white-space:pre-wrap}
+    :root {
+      --bg: #0b1020;
+      --card: #131b31;
+      --card-2: #1a2542;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --border: rgba(255,255,255,0.09);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 104px;
+    }
+
+    /* هدر کپسولی بالا */
+    .top-bar-wrap {
+      position: sticky; top: 0; z-index: 30;
+      padding: 10px 12px 8px;
+      background: linear-gradient(to bottom, rgba(11,16,32,0.96), rgba(11,16,32,0.75), transparent);
+      backdrop-filter: blur(10px);
+    }
+    .pill-bar {
+      max-width: 780px; margin: 0 auto;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .pill-search {
+      flex: 1; height: 48px; border-radius: 999px;
+      background: #f1f5f9; color: #0f172a;
+      display: flex; align-items: center; gap: 8px; padding: 0 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    }
+    .pill-search input {
+      width: 100%; border: 0; background: transparent; color: #0f172a;
+      font-size: 14px; padding: 0; outline: none;
+    }
+    .pill-search svg { width: 20px; height: 20px; stroke: #334155; fill: none; stroke-width: 2.2; flex-shrink: 0; }
+    .circle-btn {
+      width: 48px; height: 48px; border-radius: 999px; padding: 0;
+      background: #f1f5f9; color: #0f172a; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      position: relative; font-size: 12px; font-weight: 800; border: 0; cursor: pointer;
+    }
+    .circle-btn svg { width: 21px; height: 21px; stroke: #0f172a; fill: none; stroke-width: 2; }
+    .circle-btn.online::after {
+      content: ""; position: absolute; top: 7px; inset-inline-end: 7px;
+      width: 10px; height: 10px; border-radius: 50%; background: #16a34a;
+    }
+    .circle-btn.offline::after {
+      content: ""; position: absolute; top: 7px; inset-inline-end: 7px;
+      width: 10px; height: 10px; border-radius: 50%; background: #dc2626;
+    }
+    .conn-popover {
+      display: none; max-width: 780px; margin: 8px auto 0;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 12px;
+    }
+    .conn-popover.open { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(220,38,38,0.18); color: #fca5a5; border: 1px solid rgba(220,38,38,0.35);
+    }
+    .status-pill.online {
+      background: rgba(22,163,74,0.2); color: #86efac; border-color: rgba(22,163,74,0.4);
+    }
+
+    main { padding: 10px 14px 14px; max-width: 780px; margin: 0 auto; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 14px; margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, textarea {
+      width: 100%; background: var(--card-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 14px;
+    }
+    textarea { min-height: 150px; font-family: ui-monospace, monospace; direction: ltr; text-align: left; }
+    button {
+      border: 0; border-radius: 12px; padding: 10px 14px; font-size: 14px; font-weight: 600;
+      color: #fff; background: var(--accent); cursor: pointer;
+    }
+    button.ok { background: var(--ok); }
+    button.danger { background: var(--danger); }
+    button.ghost { background: var(--card-2); border: 1px solid var(--border); }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 600px) { .grid-4 { grid-template-columns: repeat(4, 1fr); } }
+    .metric {
+      background: var(--card-2); border-radius: 14px; padding: 10px; border: 1px solid var(--border);
+    }
+    .metric small { color: var(--muted); display: block; font-size: 11px; }
+    .metric strong { font-size: 18px; }
+    .cmd-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: var(--card-2); padding: 10px 12px; border-radius: 14px; margin-top: 8px;
+    }
+    .log {
+      background: #060913; border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px; height: 180px; overflow-y: auto;
+      font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; text-align: left;
+      white-space: pre-wrap;
+    }
+    .pad-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0; }
+    .pad-grid { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; touch-action: none; }
+    .pad-btn { height: 72px; font-size: 20px; border-radius: 18px; user-select: none; touch-action: none; }
+    .touch-zone {
+      width: 100%; height: 140px; border-radius: 18px;
+      background: radial-gradient(circle at center, rgba(37,99,235,0.22), var(--card-2));
+      border: 1px dashed rgba(255,255,255,0.25);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 13px; touch-action: none; user-select: none;
+    }
+    .pin-row {
+      display: grid; grid-template-columns: 90px 1fr auto auto; gap: 8px; align-items: center;
+      background: var(--card-2); padding: 10px; border-radius: 14px; margin-top: 8px;
+    }
+
+    /* نوار ناوبری شناور پایین */
+    .bottom-nav-wrap {
+      position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 50;
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    nav.bottom-nav {
+      pointer-events: auto;
+      width: 100%; max-width: 640px;
+      background: #f8fafc; color: #0f172a;
+      border-radius: 26px; padding: 8px 10px;
+      box-shadow: 0 14px 34px rgba(0,0,0,0.45);
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .nav-btn {
+      background: transparent; color: #334155; padding: 6px 4px; border-radius: 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px;
+    }
+    .nav-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .nav-btn.active { background: rgba(37,99,235,0.12); color: #2563eb; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h3>اتصال به ESP32</h3>
-    <label>آدرس ESP32</label>
-    <input id="baseUrl" value="http://192.168.4.1">
-    <label>پورت WebSocket</label>
-    <input id="wsPort" value="81">
-    <div class="row">
-      <button onclick="connectWS()">اتصال</button>
-      <button class="del" onclick="disconnectWS()">قطع</button>
+  <!-- هدر کپسولی بالا -->
+  <div class="top-bar-wrap">
+    <div class="pill-bar">
+      <div class="pill-search">
+        <input id="globalSearch" type="search" placeholder="جستجو در دستورات و پایه‌ها..." />
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      </div>
+
+      <button id="langCycleBtn" class="circle-btn" type="button" title="Language">FA</button>
+
+      <button id="ipPopoverBtn" class="circle-btn offline" type="button" title="ESP32 IP & WS">
+        <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+      </button>
     </div>
-    <div id="wsStatus" class="status">Offline</div>
+
+    <div id="connPopover" class="conn-popover">
+      <input id="ipInput" value="192.168.4.1" style="flex:1;min-width:140px;direction:ltr;text-align:left;" />
+      <button id="toggleConnBtn" class="ok" type="button">اتصال</button>
+      <span id="connBadge" class="status-pill">Offline</span>
+    </div>
   </div>
 
-  <div class="card">
-    <h3>پوشه‌ها و دستورات</h3>
+  <main>
+    <!-- 1. پوشه‌ها -->
+    <section id="page-folders" class="page active">
+      <div class="card">
+        <h3 data-i18n="foldersHeading">پوشه‌ها و دستورات</h3>
+        <div class="row">
+          <input id="newFolderName" data-i18n-ph="newFolderPh" placeholder="نام پوشه جدید (مثلاً: تست GPIO)" style="flex:1;" />
+          <button id="addFolderBtn" class="ok" type="button" data-i18n="addFolder">+ پوشه</button>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <select id="folderSelect" style="flex:1;"></select>
+          <button id="delFolderBtn" class="danger" type="button" data-i18n="delFolder">حذف پوشه</button>
+        </div>
+      </div>
 
-    <label>نام پوشه جدید</label>
-    <div class="row" style="margin-top:6px">
-      <input id="folderName" placeholder="مثلاً: تست GPIO" style="margin-top:0;direction:rtl">
-      <button class="ok" onclick="addFolder()">+ پوشه</button>
-    </div>
+      <div class="card">
+        <h4 data-i18n="addCmdHeading">افزودن دستور</h4>
+        <input id="cmdTitle" data-i18n-ph="cmdTitlePh" placeholder="عنوان (مثلاً: روشن کردن LED)" style="margin-bottom:8px;" />
+        <input id="cmdPayload" data-i18n-ph="cmdPayloadPh" placeholder="دستور یا JSON (مثلاً: pin:2:1)" style="margin-bottom:8px;direction:ltr;" />
+        <button id="saveCmdBtn" style="width:100%;" type="button" data-i18n="saveCmd">ذخیره دستور</button>
+      </div>
 
-    <label>افزودن دستور به پوشه</label>
-    <select id="folderSelect"></select>
-    <input id="cmdTitle" placeholder="عنوان دستور (مثلاً: روشن کردن پین 2)" style="direction:rtl">
-    <input id="cmdPayload" placeholder="دستور یا JSON (مثلاً: pin:2:1)">
-    <div class="row">
-      <button onclick="addCommand()">ذخیره دستور</button>
-    </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h4 id="activeFolderTitle">دستورات</h4>
+          <div class="row">
+            <button id="exportJsonBtn" class="ghost" type="button" data-i18n="exportJson">خروجی JSON</button>
+            <label class="ghost" style="padding:10px 12px;border-radius:12px;cursor:pointer;font-size:13px;">
+              <span data-i18n="importJson">ورود JSON</span>
+              <input id="importJsonInput" type="file" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+        <div id="cmdList"></div>
+      </div>
+    </section>
 
-    <div id="foldersContainer"></div>
-    <div class="row">
-      <button class="del" onclick="clearLog()">پاک کردن لاگ</button>
-    </div>
-    <div id="logBox" class="log">WS: disconnected</div>
+    <!-- 2. مانیتور -->
+    <section id="page-monitor" class="page">
+      <div class="card">
+        <div class="grid-4">
+          <div class="metric"><small data-i18n="mState">وضعیت</small><strong id="mState">-</strong></div>
+          <div class="metric"><small data-i18n="mTemp">دما</small><strong id="mTemp">-</strong></div>
+          <div class="metric"><small>RPM</small><strong id="mRpm">-</strong></div>
+          <div class="metric"><small data-i18n="mRam">RAM آزاد</small><strong id="mRam">-</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h4 data-i18n="touchHeading">کنترل لمسی و جهت‌دهی</h4>
+        <div class="pad-wrap">
+          <div class="pad-grid">
+            <div></div>
+            <button class="pad-btn" type="button" data-dir="UP">▲</button>
+            <div></div>
+            <button class="pad-btn" type="button" data-dir="LEFT">◀</button>
+            <button class="pad-btn danger" type="button" data-dir="STOP">■</button>
+            <button class="pad-btn" type="button" data-dir="RIGHT">▶</button>
+            <div></div>
+            <button class="pad-btn" type="button" data-dir="DOWN">▼</button>
+            <div></div>
+          </div>
+          <div id="touchZone" class="touch-zone" data-i18n="touchZone">انگشت را اینجا بکش (بالا/پایین/چپ/راست)</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h4 data-i18n="liveLog">لاگ زنده</h4>
+          <button id="clearLogBtn" class="danger" type="button" style="padding:6px 10px;" data-i18n="clearLog">پاک کردن لاگ</button>
+        </div>
+        <div id="logBox" class="log">WS: disconnected</div>
+      </div>
+    </section>
+
+    <!-- 3. ویرایش کد -->
+    <section id="page-editor" class="page">
+      <div class="card">
+        <h3 data-i18n="editorHeading">ویرایش کد / اسکریپت فرمان</h3>
+        <textarea id="codeEditor"></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button id="saveEditorBtn" class="ok" type="button" data-i18n="saveLocal">ذخیره در گوشی</button>
+          <button id="runEditorBtn" type="button" data-i18n="runScript">اجرای خط‌به‌خط روی ESP32</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. پایه‌ها -->
+    <section id="page-pins" class="page">
+      <div class="card">
+        <h3 data-i18n="pinsHeading">کنترل پایه‌های ESP32</h3>
+        <small style="color:var(--muted);" data-i18n="pinsNote">پایه‌های 34–39 فقط ورودی‌اند؛ پایه‌های 6–11 را دست نزن.</small>
+        <div id="pinsList"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="bottom-nav-wrap">
+    <nav class="bottom-nav">
+      <button class="nav-btn active" type="button" data-page="page-folders">
+        <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+        <span data-i18n="navFolders">پوشه‌ها</span>
+      </button>
+      <button class="nav-btn" type="button" data-page="page-monitor">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span data-i18n="navMonitor">مانیتور</span>
+      </button>
+      <button class="nav-btn" type="button" data-page="page-editor">
+        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span data-i18n="navEditor">ویرایش کد</span>
+      </button>
+      <button class="nav-btn" type="button" data-page="page-pins">
+        <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 2v5M15 2v5M9 17v5M15 17v5M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
+        <span data-i18n="navPins">پایه‌ها</span>
+      </button>
+    </nav>
   </div>
 
   <script>
-    const baseEl = document.getElementById('baseUrl');
-    const portEl = document.getElementById('wsPort');
-    const statusEl = document.getElementById('wsStatus');
-    const STORAGE_KEY = 'intellihmi_folders_v1';
-    let ws = null;
+    const I18N = {
+      fa: {
+        dir: "rtl", searchPh: "جستجو در دستورات و پایه‌ها...",
+        connect: "اتصال", disconnect: "قطع",
+        foldersHeading: "پوشه‌ها و دستورات", newFolderPh: "نام پوشه جدید (مثلاً: تست GPIO)",
+        addFolder: "+ پوشه", delFolder: "حذف پوشه",
+        addCmdHeading: "افزودن دستور", cmdTitlePh: "عنوان (مثلاً: روشن کردن LED)",
+        cmdPayloadPh: "دستور یا JSON (مثلاً: pin:2:1)", saveCmd: "ذخیره دستور",
+        cmdsLabel: "دستورات", emptyCmds: "موردی پیدا نشد.", run: "اجرا",
+        exportJson: "خروجی JSON", importJson: "ورود JSON",
+        mState: "وضعیت", mTemp: "دما", mRam: "RAM آزاد",
+        touchHeading: "کنترل لمسی و جهت‌دهی", touchZone: "انگشت را اینجا بکش (بالا/پایین/چپ/راست)",
+        liveLog: "لاگ زنده", clearLog: "پاک کردن لاگ",
+        editorHeading: "ویرایش کد / اسکریپت فرمان", saveLocal: "ذخیره در گوشی", runScript: "اجرای خط‌به‌خط روی ESP32",
+        pinsHeading: "کنترل پایه‌های ESP32", pinsNote: "پایه‌های 34–39 فقط ورودی‌اند؛ پایه‌های 6–11 را دست نزن.",
+        navFolders: "پوشه‌ها", navMonitor: "مانیتور", navEditor: "ویرایش کد", navPins: "پایه‌ها"
+      },
+      en: {
+        dir: "ltr", searchPh: "Search commands & GPIO pins...",
+        connect: "Connect", disconnect: "Disconnect",
+        foldersHeading: "Folders & Commands", newFolderPh: "New folder name (e.g. GPIO Test)",
+        addFolder: "+ Folder", delFolder: "Delete",
+        addCmdHeading: "Add Command", cmdTitlePh: "Title (e.g. Turn ON LED)",
+        cmdPayloadPh: "Command or JSON (e.g. pin:2:1)", saveCmd: "Save Command",
+        cmdsLabel: "Commands", emptyCmds: "No matching items.", run: "Run",
+        exportJson: "Export JSON", importJson: "Import JSON",
+        mState: "State", mTemp: "Temp", mRam: "Free RAM",
+        touchHeading: "Touch Control & Direction", touchZone: "Drag here (Up / Down / Left / Right)",
+        liveLog: "Live Log", clearLog: "Clear Log",
+        editorHeading: "Code / Script Editor", saveLocal: "Save Locally", runScript: "Run Line by Line",
+        pinsHeading: "ESP32 GPIO Control", pinsNote: "Pins 34–39 are input-only; avoid pins 6–11.",
+        navFolders: "Folders", navMonitor: "Monitor", navEditor: "Editor", navPins: "Pins"
+      }
+    };
 
-    baseEl.value = localStorage.getItem('hmi_url') || 'http://192.168.4.1';
-    portEl.value = localStorage.getItem('hmi_ws') || '81';
-
-    let folders = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
-      {
-        id: 'f_default',
-        name: 'دستورات پایه',
-        commands: [
-          { id: 'c1', title: 'وضعیت', payload: 'status' },
-          { id: 'c2', title: 'GPIO 2 HIGH', payload: 'pin:2:1' },
-          { id: 'c3', title: 'PWM 50%', payload: 'pwm:2:128' }
+    const STORAGE_KEY = "esp32_hmi_state_v2";
+    const defaultState = {
+      ip: "192.168.4.1",
+      lang: "fa",
+      activeFolder: "دستورات پایه",
+      folders: {
+        "دستورات پایه": [
+          { title: "وضعیت", payload: "status" },
+          { title: "GPIO 2 HIGH", payload: "pin:2:1" },
+          { title: "PWM 50%", payload: "pwm:2:128" }
         ]
-      }
-    ];
+      },
+      script: "status\npin:2:1\npwm:2:128"
+    };
 
-    function setStatus(online, text){
-      statusEl.textContent = text;
-      statusEl.className = online ? 'status on' : 'status';
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || defaultState;
+    if (!state.lang) state.lang = "fa";
+    let ws = null;
+    let searchQuery = "";
+
+    const $ = (id) => document.getElementById(id);
+    const t = (key) => (I18N[state.lang] || I18N.fa)[key] || key;
+    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    function applyLang() {
+      const dict = I18N[state.lang] || I18N.fa;
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = dict.dir;
+      $("langCycleBtn").textContent = state.lang.toUpperCase();
+      $("globalSearch").placeholder = dict.searchPh;
+      document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = dict[el.dataset.i18n]; });
+      document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = dict[el.dataset.i18nPh]; });
+      setOnline(ws && ws.readyState === WebSocket.OPEN);
+      renderFolders();
+      renderPins();
     }
 
-    function saveFolders(){
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(folders));
-      render();
+    function logLine(msg) {
+      const box = $("logBox");
+      box.textContent += (box.textContent ? "\n" : "") + msg;
+      box.scrollTop = box.scrollHeight;
     }
 
-    function logMsg(msg){
-      const el = document.getElementById('logBox');
-      el.textContent += '\n' + msg;
-      el.scrollTop = el.scrollHeight;
+    function setOnline(isOnline) {
+      $("connBadge").textContent = isOnline ? "Online" : "Offline";
+      $("connBadge").classList.toggle("online", isOnline);
+      $("ipPopoverBtn").classList.toggle("online", isOnline);
+      $("ipPopoverBtn").classList.toggle("offline", !isOnline);
+      $("toggleConnBtn").textContent = isOnline ? t("disconnect") : t("connect");
+      $("toggleConnBtn").className = isOnline ? "danger" : "ok";
     }
 
-    function clearLog(){
-      document.getElementById('logBox').textContent = '';
+    function connectWS() {
+      state.ip = $("ipInput").value.trim() || "192.168.4.1";
+      saveState();
+      if (ws) ws.close();
+      ws = new WebSocket(`ws://${state.ip}:81`);
+      ws.onopen = () => { setOnline(true); logLine("WS connected"); };
+      ws.onclose = () => { setOnline(false); logLine("WS closed"); };
+      ws.onerror = () => logLine("WS error");
+      ws.onmessage = (e) => {
+        logLine("RX: " + e.data);
+        try {
+          const d = JSON.parse(e.data);
+          if (d.state) $("mState").textContent = d.state;
+          if (d.temp !== undefined) $("mTemp").textContent = d.temp + "°C";
+          if (d.rpm !== undefined) $("mRpm").textContent = d.rpm;
+          if (d.ram !== undefined) $("mRam").textContent = d.ram + " KB";
+        } catch {}
+      };
     }
 
-    function connectWS(){
-      const rawUrl = baseEl.value.trim().replace(/\/+$/, '') || 'http://192.168.4.1';
-      const port = portEl.value.trim() || '81';
-      localStorage.setItem('hmi_url', rawUrl);
-      localStorage.setItem('hmi_ws', port);
-
-      const hostOnly = rawUrl.replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
-      const wsUrl = `ws://${hostOnly}:${port}`;
+    async function sendCmd(payload) {
+      logLine("TX: " + payload);
+      if (ws && ws.readyState === WebSocket.OPEN) { ws.send(payload); return; }
       try {
-        if (ws) ws.close();
-        setStatus(false, 'Connecting...');
-        ws = new WebSocket(wsUrl);
-        ws.onopen = () => {
-          setStatus(true, 'Online');
-          logMsg('WS connected: ' + wsUrl);
-        };
-        ws.onmessage = (e) => logMsg('RX: ' + e.data);
-        ws.onclose = () => {
-          setStatus(false, 'Offline');
-          logMsg('WS closed');
-        };
-        ws.onerror = () => {
-          setStatus(false, 'Error');
-          logMsg('WS error');
-        };
-      } catch (e) {
-        setStatus(false, 'Error');
-        logMsg('WS init failed: ' + e.message);
+        const res = await fetch(`http://${state.ip}/cmd`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: payload
+        });
+        logLine("HTTP: " + await res.text());
+      } catch (err) {
+        logLine("Send failed: " + err.message);
       }
     }
 
-    function disconnectWS(){
-      if (ws) {
-        ws.close();
-        ws = null;
-      }
-      setStatus(false, 'Offline');
-    }
+    function renderFolders() {
+      const names = Object.keys(state.folders);
+      if (!names.includes(state.activeFolder)) state.activeFolder = names[0] || "";
+      $("folderSelect").innerHTML = names.map(n => `<option ${n===state.activeFolder?"selected":""}>${n}</option>`).join("");
+      $("activeFolderTitle").textContent = `${t("cmdsLabel")}: ${state.activeFolder || "-"}`;
 
-    function sendCmd(payload){
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(payload);
-        logMsg('TX (WS): ' + payload);
-      } else {
-        const url = (baseEl.value.trim().replace(/\/+$/, '')) || 'http://192.168.4.1';
-        fetch(`${url}/cmd`, { method:'POST', body: payload })
-          .then(r => r.text())
-          .then(t => logMsg('TX (HTTP): ' + payload + ' -> ' + t))
-          .catch(() => logMsg('Not connected. Tap "اتصال" first.'));
-      }
-    }
+      const q = searchQuery.toLowerCase();
+      const raw = state.folders[state.activeFolder] || [];
+      const list = raw
+        .map((c, idx) => ({ ...c, idx }))
+        .filter(c => !q || c.title.toLowerCase().includes(q) || c.payload.toLowerCase().includes(q));
 
-    function addFolder(){
-      const input = document.getElementById('folderName');
-      const name = input.value.trim();
-      if (!name) return;
-      folders.push({ id: 'f_' + Date.now(), name, commands: [] });
-      input.value = '';
-      saveFolders();
-    }
-
-    function deleteFolder(id){
-      folders = folders.filter(f => f.id !== id);
-      saveFolders();
-    }
-
-    function addCommand(){
-      const folderId = document.getElementById('folderSelect').value;
-      const title = document.getElementById('cmdTitle').value.trim();
-      const payload = document.getElementById('cmdPayload').value.trim();
-      const folder = folders.find(f => f.id === folderId);
-      if (!folder || !payload) return;
-      folder.commands.push({ id: 'c_' + Date.now(), title: title || payload, payload });
-      document.getElementById('cmdTitle').value = '';
-      document.getElementById('cmdPayload').value = '';
-      saveFolders();
-    }
-
-    function deleteCommand(folderId, cmdId){
-      const folder = folders.find(f => f.id === folderId);
-      if (!folder) return;
-      folder.commands = folder.commands.filter(c => c.id !== cmdId);
-      saveFolders();
-    }
-
-    function render(){
-      const sel = document.getElementById('folderSelect');
-      const prev = sel.value;
-      sel.innerHTML = folders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
-      if (prev && folders.some(f => f.id === prev)) sel.value = prev;
-
-      const cont = document.getElementById('foldersContainer');
-      cont.innerHTML = folders.map(f => `
-        <div class="folder">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <strong>${f.name}</strong>
-            <button class="del" onclick="deleteFolder('${f.id}')">حذف پوشه</button>
+      $("cmdList").innerHTML = list.map(c => `
+        <div class="cmd-item">
+          <div><strong>${c.title}</strong><div style="color:var(--muted);font-size:12px;direction:ltr;">${c.payload}</div></div>
+          <div class="row">
+            <button class="ok" type="button" onclick="sendCmd(${JSON.stringify(c.payload)})">${t("run")}</button>
+            <button class="danger" type="button" onclick="deleteCmd(${c.idx})">×</button>
           </div>
-          ${f.commands.map(c => `
-            <div class="cmd-item">
-              <div style="min-width:0">
-                <div><strong>${c.title}</strong></div>
-                <div class="cmd-meta">${c.payload}</div>
-              </div>
-              <div style="display:flex;gap:6px">
-                <button class="ok" onclick="sendCmd(${JSON.stringify(c.payload)})">اجرا</button>
-                <button class="del" onclick="deleteCommand('${f.id}','${c.id}')">×</button>
-              </div>
-            </div>
-          `).join('') || '<div style="font-size:12px;color:#9bb3d1;margin-top:8px">دستوری ثبت نشده است.</div>'}
         </div>
-      `).join('');
+      `).join("") || `<small style='color:var(--muted)'>${t("emptyCmds")}</small>`;
     }
 
-    render();
+    window.deleteCmd = (idx) => {
+      state.folders[state.activeFolder].splice(idx, 1);
+      saveState(); renderFolders();
+    };
+
+    function renderPins() {
+      const q = searchQuery.toLowerCase();
+      const pins = [2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33]
+        .filter(p => !q || (`gpio ${p}`).includes(q) || String(p).includes(q));
+
+      $("pinsList").innerHTML = pins.map(p => `
+        <div class="pin-row">
+          <strong>GPIO ${p}</strong>
+          <input type="range" min="0" max="255" value="0" onchange="sendCmd('pwm:${p}:'+this.value)" />
+          <button class="ok" type="button" onclick="sendCmd('pin:${p}:1')">ON</button>
+          <button class="ghost" type="button" onclick="sendCmd('pin:${p}:0')">OFF</button>
+        </div>
+      `).join("") || `<small style='color:var(--muted)'>${t("emptyCmds")}</small>`;
+    }
+
+    // ناوبری پایین
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        $(btn.dataset.page).classList.add("active");
+      });
+    });
+
+    // کنترل لمسی جهت‌دهنده
+    document.querySelectorAll(".pad-btn").forEach(btn => {
+      const dir = btn.dataset.dir;
+      btn.addEventListener("pointerdown", () => sendCmd(`dir:${dir}`));
+      if (dir !== "STOP") btn.addEventListener("pointerup", () => sendCmd("dir:STOP"));
+    });
+
+    let startPt = null;
+    $("touchZone").addEventListener("pointerdown", (e) => { startPt = { x: e.clientX, y: e.clientY }; });
+    $("touchZone").addEventListener("pointermove", (e) => {
+      if (!startPt) return;
+      const dx = e.clientX - startPt.x, dy = e.clientY - startPt.y;
+      if (Math.hypot(dx, dy) < 28) return;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "RIGHT" : "LEFT") : (dy > 0 ? "DOWN" : "UP");
+      sendCmd(`dir:${dir}`);
+      startPt = { x: e.clientX, y: e.clientY };
+    });
+    $("touchZone").addEventListener("pointerup", () => { startPt = null; sendCmd("dir:STOP"); });
+
+    // رویدادهای هدر کپسولی بالا
+    $("globalSearch").addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      renderFolders();
+      renderPins();
+    });
+    $("langCycleBtn").addEventListener("click", () => {
+      state.lang = state.lang === "fa" ? "en" : "fa";
+      saveState();
+      applyLang();
+    });
+    $("ipPopoverBtn").addEventListener("click", () => {
+      $("connPopover").classList.toggle("open");
+    });
+
+    // سایر رویدادها
+    $("ipInput").value = state.ip;
+    $("codeEditor").value = state.script || "";
+    $("toggleConnBtn").onclick = () => (ws && ws.readyState === WebSocket.OPEN) ? ws.close() : connectWS();
+    $("addFolderBtn").onclick = () => {
+      const name = $("newFolderName").value.trim();
+      if (!name || state.folders[name]) return;
+      state.folders[name] = []; state.activeFolder = name; $("newFolderName").value = "";
+      saveState(); renderFolders();
+    };
+    $("folderSelect").onchange = (e) => { state.activeFolder = e.target.value; saveState(); renderFolders(); };
+    $("delFolderBtn").onclick = () => {
+      if (Object.keys(state.folders).length <= 1) return;
+      delete state.folders[state.activeFolder];
+      state.activeFolder = Object.keys(state.folders)[0];
+      saveState(); renderFolders();
+    };
+    $("saveCmdBtn").onclick = () => {
+      const title = $("cmdTitle").value.trim(), payload = $("cmdPayload").value.trim();
+      if (!title || !payload) return;
+      state.folders[state.activeFolder].push({ title, payload });
+      $("cmdTitle").value = ""; $("cmdPayload").value = "";
+      saveState(); renderFolders();
+    };
+    $("exportJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "esp32-hmi-backup.json"; a.click();
+    };
+    $("importJsonInput").onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (parsed && parsed.folders) {
+          state = { ...state, ...parsed };
+          saveState();
+          applyLang();
+          $("codeEditor").value = state.script || "";
+          logLine("JSON imported");
+        }
+      } catch (err) {
+        logLine("Invalid JSON: " + err.message);
+      }
+      e.target.value = "";
+    };
+    $("saveEditorBtn").onclick = () => { state.script = $("codeEditor").value; saveState(); logLine("Script saved"); };
+    $("runEditorBtn").onclick = () => {
+      const lines = $("codeEditor").value.split("\n").map(s => s.trim()).filter(Boolean);
+      lines.forEach((l, i) => setTimeout(() => sendCmd(l), i * 180));
+    };
+    $("clearLogBtn").onclick = () => { $("logBox").textContent = ""; };
+
+    applyLang();
   </script>
 </body>
 </html>
